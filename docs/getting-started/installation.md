@@ -2,7 +2,7 @@
 
 ## Science users
 
-- Create and activate a virtual/conda environment with Python 3.11, e.g:
+- Create and activate a virtual/conda environment with Python 3.10 to 3.13, e.g:
 
     ```bash
     conda create -n scope-env python=3.11
@@ -14,6 +14,8 @@
     ```bash
     pip install scope-ml
     ```
+
+    With [uv](https://docs.astral.sh/uv/), `uv venv && uv pip install scope-ml` does both steps.
 
 - In the directory of your choice, run the initialization script. This will create the required directories and copy the necessary files to run the code:
 
@@ -55,47 +57,29 @@ git remote add upstream git@github.com:ZwickyTransientFacility/scope.git
 
 ### Setting up your environment (Windows/Linux/macOS)
 
-#### Use a package manager for installation
-
-We currently recommend running `scope` with Python 3.11. You may want to begin your installation by creating/activating a virtual environment, for example using conda. We specifically recommend installing [miniforge3](https://github.com/conda-forge/miniforge).
-
-Once you have a package manager installed, run:
+We use [uv](https://docs.astral.sh/uv/) to manage the development environment. [Install uv](https://docs.astral.sh/uv/getting-started/installation/), then, from the `scope` directory that contains `pyproject.toml`, run:
 
 ```bash
-conda create -n scope-env -c conda-forge python=3.11
-conda activate scope-env
+uv sync
 ```
 
-#### (Optional) Update your `PYTHONPATH`
+This creates `.venv` with the exact versions pinned in `uv.lock`, installs `scope` in editable mode, and adds the dev tools (`pytest`, `pre-commit`, `mkdocs-material`). Python 3.10 to 3.13 are supported; uv downloads one if needed, and `uv sync --python 3.11` picks a specific version.
 
-If you plan to import from `scope`, ensure that Python can import from `scope` by modifying the `PYTHONPATH` environment variable. Use a simple text editor like `nano` to modify the appropriate file (depending on which shell you are using). For example, if using bash, run `nano ~/.bash_profile` and add the following line:
+Run commands inside the environment with `uv run`, e.g. `uv run scope-test-limited`, or activate it with `source .venv/bin/activate`.
 
-```bash
-export PYTHONPATH="$PYTHONPATH:$HOME/scope"
-```
+When you change dependencies in `pyproject.toml`, run `uv lock` and commit the updated `uv.lock`. CI installs with `uv sync --locked`, which fails if the lock file is out of date.
 
-Save the updated file (`Ctrl+O` in `nano`) and close/reopen your terminal for this change to be recognized. Then `cd` back into scope and activate your `scope-env` again.
+#### Install the pre-commit hook
 
-### Install required packages
-
-Ensure you are in the `scope` directory that contains `pyproject.toml`. Then, install the required python packages by running:
+We use `black` to format the code and `flake8` to verify that code complies with [PEP8](https://www.python.org/dev/peps/pep-0008/). Install the pre-commit hook as follows:
 
 ```bash
-pip install .
-```
-
-#### Install dev requirements and pre-commit hook
-
-We use `black` to format the code and `flake8` to verify that code complies with [PEP8](https://www.python.org/dev/peps/pep-0008/). Please install our dev requirements and pre-commit hook as follows:
-
-```bash
-pip install -r dev-requirements.txt
-pre-commit install
+uv run scope-develop
 ```
 
 This will check your changes before each commit to ensure that they conform with our code style standards. We use black to reformat Python code.
 
-The pre-commit hook will lint *changes* made to the source.
+The pre-commit hook will lint *changes* made to the source. `uv run scope-lint` lints every file.
 
 #### Create and modify config.yaml
 
@@ -109,30 +93,32 @@ Edit `config.yaml` to include Kowalski instance and Fritz tokens in the associat
 
 #### (Optional) Install `periodfind`
 
-For accelerated period finding, install [periodfind](https://github.com/ZwickyTransientFacility/periodfind). The GPU (CUDA) backend requires `nvcc`; the CPU (Rust) backend requires `maturin`:
+For accelerated period finding, install [periodfind](https://github.com/ZwickyTransientFacility/periodfind). The CPU (Rust) backend requires `maturin` and a Rust toolchain. To build it into the `scope` environment, from your `periodfind` checkout:
 
 ```bash
-# GPU backend
-pip install cython numpy && pip install -e .
-# CPU backend
-cd rust && maturin develop --release
+uv pip install --python /path/to/scope/.venv/bin/python maturin
+cd rust
+source /path/to/scope/.venv/bin/activate
+maturin develop --release --uv
 ```
+
+Run `conda deactivate` first if a conda environment is active: `maturin` refuses to run with both a conda environment and a virtualenv active.
+
+Then put the `periodfind` checkout on your `PYTHONPATH`. `uv run` keeps the backend installed, since it only adds missing packages; `uv sync` removes it, so rebuild it after a sync.
+
+The GPU (CUDA) backend requires `nvcc`; see the `periodfind` README.
 
 #### Testing
 
-Run `scope-test` to test your installation. Note that for the test to pass, you will need access to the Kowalski database. If you do not have Kowalski access, you can run `scope-test-limited` to run a more limited (but still useful) set of tests.
+Run `uv run scope-test` to test your installation. Note that for the test to pass, you will need access to the Kowalski database. If you do not have Kowalski access, you can run `uv run scope-test-limited` to run a more limited (but still useful) set of tests. The unit tests run with `uv run pytest tests`.
 
 ### Troubleshooting
 
-Upon encountering installation/testing errors, manually install the package in question using `conda install xxx`, and remove it from `.requirements/dev.txt`. After that, re-run `pip install -r requirements.txt` to continue.
+If a package fails to install, check that it publishes a wheel for your platform and Python version, and try another supported Python with `uv sync --python 3.11`. On macOS, use an arm64 Python on Apple silicon: some dependencies (e.g. `llvmlite`) have no x86_64 macOS wheels.
 
 #### Known issues
 
-- Across all platforms, we are currently aware of `scope` dependency issues with Python 3.12.
-- Anaconda may cause problems with environment setup.
 - Using `pip` to install `healpy` on an arm64 Mac can raise an error upon import. We recommend including `h5py` as a requirement during the creation of your `conda` environment.
 - On Windows machines, `healpy` and `cesium` raise errors upon installation.
     - For `healpy`, see [this guide](https://healpy.readthedocs.io/en/latest/install.html#installation-on-windows-through-the-windows-subsystem-for-linux) for a potential workaround.
     - For `cesium`, try to install from the [source](https://cesium-ml.org/docs/install.html#from-source) within `scope`. If you will not be running feature generation, this is not a critical error, but there will be points in the code that fail (e.g. `scope.py test`, `tools/generate_features.py`).
-
-If the installation continues to raise errors, update the conda environment and try again.
