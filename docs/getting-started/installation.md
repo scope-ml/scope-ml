@@ -2,7 +2,7 @@
 
 ## Science users
 
-- Create and activate a virtual/conda environment with Python 3.10 to 3.13, e.g:
+- Create and activate a virtual/conda environment with Python 3.11 to 3.13, e.g:
 
     ```bash
     conda create -n scope-env python=3.11
@@ -63,7 +63,7 @@ We use [uv](https://docs.astral.sh/uv/) to manage the development environment. [
 uv sync
 ```
 
-This creates `.venv` with the exact versions pinned in `uv.lock`, installs `scope` in editable mode, and adds the dev tools (`pytest`, `pre-commit`, `mkdocs-material`). Python 3.10 to 3.13 are supported; uv downloads one if needed, and `uv sync --python 3.11` picks a specific version.
+This creates `.venv` with the exact versions pinned in `uv.lock`, installs `scope` in editable mode, and adds the dev tools (`pytest`, `pre-commit`, `mkdocs-material`). Python 3.11 to 3.13 are supported; uv downloads one if needed, and `uv sync --python 3.11` picks a specific version.
 
 Run commands inside the environment with `uv run`, e.g. `uv run scope-test-limited`, or activate it with `source .venv/bin/activate`.
 

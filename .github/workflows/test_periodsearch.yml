@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13"]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +33,7 @@ jobs:
         run: |
           uv sync --locked
           uv pip install maturin
+          cp config.defaults.yaml config.yaml
 
       # periodfind_cpu stays installed: uv run only adds missing packages.
       - name: Build periodfind Rust CPU backend
