@@ -30,6 +30,7 @@ from scope.utils import (
     write_parquet,
     parse_load_config,
 )
+from scope.surveys.roman import make_roman_client
 from scope.surveys.rubin import make_rubin_client
 from tools.get_rubin_ids import get_rubin_objects_by_cone, get_rubin_objects_from_file
 from tools.featureGeneration import periodsearch, pdrs, drw
@@ -93,6 +94,26 @@ try:
         kowalski_instances = Kowalski(timeout=timeout, instances=instances)
 except Exception:
     pass
+
+
+#: Rubin bands always get per-band columns, so every Rubin run has one schema.
+RUBIN_BAND_NAMES = {0: 'u', 1: 'g', 2: 'r', 3: 'i', 4: 'z', 5: 'y'}
+
+
+def per_band_names(band_map, band_arrays):
+    """Band ID -> name for the per-band columns.
+
+    The Rubin bands always, plus any other band in ``band_map`` that occurs in
+    ``band_arrays`` (e.g. Roman ``f146``); unmapped bands (ID -1) get none.
+    """
+    present = (
+        set(np.unique(np.concatenate(band_arrays)).tolist()) if band_arrays else set()
+    )
+    names = dict(RUBIN_BAND_NAMES)
+    for name, band_id in band_map.items():
+        if band_id in present and band_id not in names:
+            names[band_id] = name
+    return dict(sorted(names.items()))
 
 
 #: How each AGN feature collapses from per-band columns to the bare column the
@@ -347,10 +368,11 @@ def generate_features_rubin(
         DP1 only: read DiaObject + ForcedSourceOnDiaObject instead of
         Object + ForcedSource.
     release : str, optional
-        Rubin data release to read: 'dp1' (default) or 'dp2'.
+        Data release to read: 'dp1' (default), 'dp2', or 'roman' (a local
+        Roman WFI export in the DP2 layout, from ``config['roman']``).
     all_objects : bool
-        DP2 only: process every object in the local export instead of
-        cone-searching or reading an objectId file.
+        DP2 and Roman only: process every object in the local export instead
+        of cone-searching or reading an objectId file.
 
     Returns
     -------
@@ -367,8 +389,14 @@ def generate_features_rubin(
     # --- 1. Source Discovery ---
     # Build the client first so discovery and lightcurve retrieval draw
     # object IDs from the same tables (DP1 Object, DP1 DIA, or DP2 DIA).
-    rubin_config = config.get("rubin", {})
-    client = make_rubin_client(config=rubin_config, use_dia=use_dia, release=release)
+    if str(release or '').lower() == 'roman':
+        client = make_roman_client(config=config.get("roman", {}))
+    else:
+        rubin_config = config.get("rubin", {})
+        client = make_rubin_client(
+            config=rubin_config, use_dia=use_dia, release=release
+        )
+    survey = getattr(client, 'survey', 'rubin_dp1')
 
     print("Discovering Rubin sources...")
     if objectid_file is not None:
@@ -515,7 +543,7 @@ def generate_features_rubin(
             feature_dict[oid]['ra'] = obj_info.get('coord_ra', 0.0)
             feature_dict[oid]['dec'] = obj_info.get('coord_dec', 0.0)
             feature_dict[oid]['filter'] = list(filters_used)
-            feature_dict[oid]['survey'] = 'rubin_dp1'
+            feature_dict[oid]['survey'] = survey
 
         except ValueError:
             continue
@@ -527,7 +555,14 @@ def generate_features_rubin(
         print("No light curves meet selection criteria.")
         feature_df = pd.DataFrame()
         _save_results(
-            feature_df, start_dt, code_version, dirname, filename, doNotSave, BASE_DIR
+            feature_df,
+            start_dt,
+            code_version,
+            dirname,
+            filename,
+            doNotSave,
+            BASE_DIR,
+            survey=survey,
         )
         return feature_df
 
@@ -568,7 +603,7 @@ def generate_features_rubin(
 
     # --- 4b. Per-Band Statistics ---
     # Compute per-band weighted std to avoid inflation from chromatic offsets
-    BAND_NAMES = {0: 'u', 1: 'g', 2: 'r', 3: 'i', 4: 'z', 5: 'y'}
+    BAND_NAMES = per_band_names(client.band_map, band_collection)
     print("Computing per-band statistics...")
     for _id in id_list_bs:
         bb = tme_dict[_id].get('band')
@@ -1352,7 +1387,14 @@ def generate_features_rubin(
 
     # --- 11. Save ---
     _save_results(
-        feature_df, start_dt, code_version, dirname, filename, doNotSave, BASE_DIR
+        feature_df,
+        start_dt,
+        code_version,
+        dirname,
+        filename,
+        doNotSave,
+        BASE_DIR,
+        survey=survey,
     )
 
     t1 = time.time()
@@ -1362,7 +1404,14 @@ def generate_features_rubin(
 
 
 def _save_results(
-    feature_df, start_dt, code_version, dirname, filename, doNotSave, base_dir
+    feature_df,
+    start_dt,
+    code_version,
+    dirname,
+    filename,
+    doNotSave,
+    base_dir,
+    survey='rubin_dp1',
 ):
     """Save feature DataFrame and metadata."""
     utcnow = datetime.utcnow()
@@ -1371,7 +1420,7 @@ def _save_results(
     feature_df.attrs['scope_code_version'] = code_version
     feature_df.attrs['feature_generation_start_dateTime_utc'] = start_dt
     feature_df.attrs['feature_generation_end_dateTime_utc'] = end_dt
-    feature_df.attrs['survey'] = 'rubin_dp1'
+    feature_df.attrs['survey'] = survey
 
     if not doNotSave:
         filename += '.parquet'
@@ -1383,7 +1432,7 @@ def _save_results(
             "rubin": {
                 "start_time_utc": start_dt,
                 "end_time_utc": end_dt,
-                "survey": "rubin_dp1",
+                "survey": survey,
                 "total": source_count,
             }
         }
@@ -1616,13 +1665,13 @@ def get_parser(**kwargs):
         "--release",
         type=str,
         default=None,
-        help="Rubin data release to read: dp1 (default) or dp2",
+        help="Data release to read: dp1 (default), dp2, or roman (local Roman WFI export)",
     )
     parser.add_argument(
         "--all-objects",
         action='store_true',
         default=False,
-        help="DP2 only: process every object in the local export",
+        help="DP2 and Roman only: process every object in the local export",
     )
     return parser
 
@@ -1631,11 +1680,13 @@ def main():
     parser = get_parser()
     args, _ = parser.parse_known_args()
 
-    # DIA data should not filter out high-cadence points by default
-    # (the DP2 export is DIA forced photometry by construction)
-    is_dia = args.use_dia or str(args.release or '').lower() == 'dp2'
+    # DIA data and Roman's 2-minute cadence should not lose high-cadence points
+    # by default (the DP2 export is DIA forced photometry by construction)
+    keep_cadence = args.use_dia or str(args.release or '').lower() in ('dp2', 'roman')
     min_cadence = args.min_cadence_minutes
-    if is_dia and min_cadence == period_search_config.get('min_cadence_minutes', 5.0):
+    if keep_cadence and min_cadence == period_search_config.get(
+        'min_cadence_minutes', 5.0
+    ):
         min_cadence = 0.0
 
     generate_features_rubin(
