@@ -44,6 +44,12 @@ rubin:
     object: dp1.Object
     forced_source: dp1.ForcedSource
     visit: dp1.Visit
+roman:
+  # Local Roman WFI light curves in the Rubin DP2 layout, read with
+  # generate-features-rubin --release roman (falls back to ROMAN_DATA_PATH)
+  data_path:
+  # psfFlux (default) or psfDiffFlux
+  flux_column: psfFlux
 fritz:
   token:
   protocol: https
