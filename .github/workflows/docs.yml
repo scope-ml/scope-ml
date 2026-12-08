@@ -22,15 +22,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.11'
 
-      - name: Install MkDocs
-        run: pip install mkdocs-material
-
       - name: Build docs
-        run: mkdocs build
+        run: uv run --locked --only-group dev mkdocs build
 
       - name: Upload artifact
         if: github.event_name == 'push' && github.repository_owner == 'ZwickyTransientFacility'

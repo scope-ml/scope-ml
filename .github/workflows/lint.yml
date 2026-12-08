@@ -11,17 +11,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-python@v4
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.11'
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install wheel poetry
-          poetry install
+          uv sync --locked
           cp config.defaults.yaml config.yaml
-          poetry run scope-develop
+          uv run scope-develop
       - name: Lint sources
         run: |
-          poetry run scope-lint
+          uv run scope-lint
